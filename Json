@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignalGrid 4.0 — Remote Work & Wi-Fi Radar</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    #map { height: 100%; width: 100%; z-index: 1; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-[#070b14] text-slate-100 font-sans antialiased h-screen flex flex-col overflow-hidden">
+
+  <!-- Compact Top Navigation -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-2.5 flex flex-wrap justify-between items-center gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+        <i class="fa-solid fa-satellite-dish"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-base tracking-tight text-white">SignalGrid</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">v4.0 RADAR</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Wi-Fi Speeds • Power Outlets • Noise Levels</p>
+      </div>
+    </div>
+
+    <!-- Global Quick Stats -->
+    <div class="hidden md:flex items-center gap-5 text-xs text-slate-400 bg-slate-950/80 px-4 py-1.5 rounded-xl border border-slate-800">
+      <div><strong id="statTotal" class="text-white">0</strong> Spots</div>
+      <div class="w-px h-3 bg-slate-800"></div>
+      <div>Avg Speed: <strong id="statAvgSpeed" class="text-emerald-400">0 Mbps</strong></div>
+      <div class="w-px h-3 bg-slate-800"></div>
+      <div>Plug-Friendly: <strong id="statPlugs" class="text-amber-400">0</strong></div>
+    </div>
+
+    <!-- Action Controls -->
+    <div class="flex items-center gap-2">
+      <button onclick="locateUser()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+        <i class="fa-solid fa-location-crosshairs text-emerald-400"></i> <span class="hidden sm:inline">My GPS</span>
+      </button>
+      <label class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-xs cursor-pointer transition" title="Import JSON">
+        <i class="fa-solid fa-upload"></i>
+        <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+      </label>
+      <button onclick="exportJSON()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 px-2.5 py-1.5 rounded-xl text-xs transition" title="Export JSON">
+        <i class="fa-solid fa-download"></i>
+      </button>
+      <button onclick="toggleModal('addModal', true)" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow-lg shadow-emerald-500/20">
+        <i class="fa-solid fa-plus"></i> Pin Wi-Fi
+      </button>
+    </div>
+  </header>
+
+  <!-- Full-Height Split Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- Left Sidebar: Filters & Cards -->
+    <aside class="w-full lg:w-[430px] bg-slate-900/60 border-r border-slate-800 flex flex-col h-1/2 lg:h-full shrink-0">
+      
+      <!-- Search & Workspace Filters -->
+      <div class="p-3.5 border-b border-slate-800 space-y-2.5 bg-slate-900/90">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+          <input type="text" id="searchBox" oninput="render()" placeholder="Filter by venue, area, or SSID..." 
+            class="w-full pl-8 pr-3
