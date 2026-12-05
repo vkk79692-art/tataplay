@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirGrid 7.0 — Live OpenStreetMap Wi-Fi Discovery</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    #map { height: 100%; width: 100%; z-index: 1; }
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: #090d16; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+  </style>
+</head>
+<body class="bg-[#080c14] text-slate-100 font-sans antialiased h-screen flex flex-col overflow-hidden">
+
+  <!-- Top Navigation -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-2.5 flex flex-wrap justify-between items-center gap-3 shrink-0 z-30">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+        <i class="fa-solid fa-bolt"></i>
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="font-extrabold text-base tracking-tight text-white">AirGrid</span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">v7.0 LIVE OSM</span>
+        </div>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Real Venue Scanner • Live Speed Logger • QR Pass</p>
+      </div>
+    </div>
+
+    <!-- Search Any City -->
+    <form onsubmit="flyToPlace(event)" class="flex-1 max-w-md flex items-center gap-1.5">
+      <div class="relative flex-1">
+        <i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i>
+        <input type="text" id="placeQuery" placeholder="Jump to city or neighborhood (e.g., Koregaon Park, Bengaluru)..." 
+          class="w-full pl-8 pr-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+      </div>
+      <button type="submit" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        Go
+      </button>
+    </form>
+
+    <!-- Actions -->
+    <div class="flex items-center gap-2">
+      <button onclick="scanAreaOSM()" id="scanBtn" class="bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5">
+        <i class="fa-solid fa-radar"></i> <span>Scan Real Venues Here</span>
+      </button>
+      <button onclick="locateMe()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-xl text-xs font-semibold transition">
+        <i class="fa-solid fa-location-crosshairs text-amber-400"></i>
+      </button>
+      <button onclick="toggleModal('addModal', true)" class="bg-amber-400 hover:bg-amber-300 text-slate-950 px-3.5 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 shadow-lg shadow-amber-500/20">
+        <i class="fa-solid fa-plus"></i> Add Wi-Fi
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex flex-col lg:flex-row overflow-hidden">
+    
+    <!-- Left Sidebar -->
+    <aside class="w-full lg:w-[430px] bg-slate-900/70 border-r border-slate-800 flex flex-col h-1/2 lg:h-full shrink-0">
+      
+      <!-- Filter Bar -->
+      <div class="p-3.5 border-b border-slate-800 space-y-2.5 bg-slate-900/95">
+        <input type="text" id="listSearch" oninput="render()" placeholder="Filter discovered & saved Wi-Fi spots..." 
+          class="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+
+        <div class="flex items-center justify-between text-[11px]">
+          <div class="flex gap-1.5">
+            <button onclick="setFilter('all', this)" class="f-btn bg-amber-400 text-slate-950 font-bold px-2.5 py-1 rounded-lg">All</button>
+            <button onclick="setFilter('verified', this)" class="f-btn bg-slate-950 text-slate-400 hover:text-white px-2.5 py-1 rounded-lg">Verified Speed</button>
+            <button onclick="setFilter('osm', this)" class="f-btn bg-slate-950 text-slate-400 hover:text-white px-2.5 py-1 rounded-lg">OSM Discovered</button>
+          </div>
+          <span id="counterText" class="text-slate-400 font-semibold">0 spots</span>
+        </div>
+      </div>
+
+      <!-- Feed -->
+      <div id="feedList" class="flex-1 overflow-y-auto p-3.5 space-y-2.5"></div>
+    </aside>
+
+    <!-- Map Canvas -->
+    <section class="flex-1 relative h-1/2 lg:h-full">
+      <div id="map"></div>
+      <div class="pointer-events-none absolute inset-0 flex items-center justify-center z-[400]">
+        <div class="w-7 h-7 border-2 border-amber-400/60 rounded-full flex items-center justify-center">
+          <div class="w-1.5 h-1.5 bg-amber-400 rounded-full"></div>
+        </div>
+      </div>
+      <div class="absolute bottom-3 left-3 z-[400] bg-slate-900/90 backdrop-blur border border-slate-800 px-3 py-1.5 rounded-xl text-[11px] text-slate-300">
+        Pan anywhere and click <strong class="text-amber-300">Scan Real Venues Here</strong> to pull real cafes & libraries from OpenStreetMap
+      </div>
+    </section>
+  </div>
+
+  <!-- Log Speed / Edit Credentials Modal -->
+  <div id="editModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+      <div class="flex justify-between items-center mb-3">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Update Wi-Fi & Speed</span>
+        <button onclick="toggleModal('editModal', false)" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <h3 id="editTitle" class="font-bold text-white text-base mb-3">Venue</h3>
+      
+      <div id="editQr" class="bg-white p-3 rounded-xl inline-block mx-auto mb-4 flex justify-center w-fit"></div>
+
+      <form onsubmit="saveEdit(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="block font-bold text-slate-400 uppercase mb-1">Wi-Fi SSID</label>
+          <input type="text" id="eSsid" required class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Password (Blank = Open)</label>
+            <input type="text" id="ePass" class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Speed (Mbps)</label>
+            <input type="number" id="eSpeed" required class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-2.5 rounded-xl transition">
+          Save & Verify Hotspot
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add New Hotspot Modal -->
+  <div id="addModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-base font-bold text-white">Pin Custom Wi-Fi Hotspot</h2>
+        <button onclick="toggleModal('addModal', false)" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+      </div>
+      <form onsubmit="addSpot(event)" class="space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Venue Name</label>
+            <input type="text" id="nName" required placeholder="e.g., Blue Tokai" class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Wi-Fi SSID</label>
+            <input type="text" id="nSsid" required placeholder="e.g., BlueTokai_5G" class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Speed (Mbps)</label>
+            <input type="number" id="nSpeed" required placeholder="120" class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-400 uppercase mb-1">Password (Blank = Open)</label>
+            <input type="text" id="nPass" placeholder="Optional" class="w-full p-2.5 bg-slate-950 border border-slate-800 rounded-xl text-white" />
+          </div>
+        </div>
+        <button type="submit" class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-2.5 rounded-xl transition">
+          Pin to Map Center
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-xl shadow-xl transform translate-y-20 opacity-0 transition-all duration-300 z-50 text-xs"></div>
+
+  <script>
+    const defaultSpots = [
+      { id: 1, name: "Third Wave Coffee", ssid: "TWC_Guest_5G", speed: 140, pass: "thirdwave26", source: "verified", lat: 18.5362, lng: 73.8940 },
+      { id: 2, name: "WeWork Futura", ssid: "WeWork_Guest", speed: 320, pass: "wwguest26", source: "verified", lat: 18.5158, lng: 73.9272 },
+      { id: 3, name: "British Council Library", ssid:
+      
